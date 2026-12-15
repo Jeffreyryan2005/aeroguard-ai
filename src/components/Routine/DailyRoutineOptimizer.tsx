@@ -26,6 +26,7 @@ export const DailyRoutineOptimizer: React.FC = () => {
   const { selectedZone, selectedPersona, language, t } = useApp();
   const [plan, setPlan] = useState<GenAIRoutinePlan | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [customContext, setCustomContext] = useState<string>('');
 
   // Automatically generate when persona or zone changes
   useEffect(() => {
@@ -33,7 +34,9 @@ export const DailyRoutineOptimizer: React.FC = () => {
     const runGeneration = async () => {
       setIsLoading(true);
       try {
-        const result = await fetchRoutineInsights(selectedPersona, selectedZone, language);
+        const result = await fetchRoutineInsights(selectedPersona, selectedZone, language, {
+          customContext,
+        });
         if (isMounted) setPlan(result);
       } finally {
         if (isMounted) setIsLoading(false);
@@ -44,7 +47,7 @@ export const DailyRoutineOptimizer: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedPersona, selectedZone, language]);
+  }, [selectedPersona, selectedZone, language]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handlePrint = () => {
     window.print();
@@ -91,45 +94,68 @@ export const DailyRoutineOptimizer: React.FC = () => {
       <VulnerabilitySelector />
 
       {/* Routine Generation Control Card */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-            <Sparkles className="w-6 h-6" aria-hidden="true" />
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center space-x-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+              <Sparkles className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">
+                GenAI Daily Routine &amp; Exposure Optimizer
+              </h2>
+              <p className="text-xs text-slate-400">
+                Calibrated for <strong>{selectedPersona.label}</strong> in <strong>{selectedZone.name}</strong> (AQI {selectedZone.aqi})
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-white">
-              GenAI Daily Routine & Exposure Optimizer
-            </h2>
-            <p className="text-xs text-slate-400">
-              Calibrated for <strong>{selectedPersona.label}</strong> in <strong>{selectedZone.name}</strong> (AQI {selectedZone.aqi})
-            </p>
+
+          <div className="flex items-center space-x-3 w-full md:w-auto">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-colors focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            >
+              <Printer className="w-4 h-4" aria-hidden="true" />
+              <span>{t.exportPdf}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={async () => {
+                setIsLoading(true);
+                try {
+                  const res = await fetchRoutineInsights(selectedPersona, selectedZone, language, {
+                    customContext,
+                    forceRefresh: true,
+                  });
+                  setPlan(res);
+                } finally {
+                  setIsLoading(false);
+                }
+              }}
+              className="flex-1 md:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>{isLoading ? t.generating : t.generateRoutineBtn}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3 w-full md:w-auto">
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-colors focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-          >
-            <Printer className="w-4 h-4" aria-hidden="true" />
-            <span>{t.exportPdf}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isLoading}
-            onClick={async () => {
-              setIsLoading(true);
-              const res = await fetchRoutineInsights(selectedPersona, selectedZone, language);
-              setPlan(res);
-              setIsLoading(false);
-            }}
-            className="flex-1 md:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-            <span>{isLoading ? t.generating : t.generateRoutineBtn}</span>
-          </button>
+        <div>
+          <label htmlFor="custom-routine-context" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Custom Daily Activities or Medical Context (Optional)
+          </label>
+          <input
+            id="custom-routine-context"
+            type="text"
+            value={customContext}
+            onChange={(e) => setCustomContext(e.target.value)}
+            maxLength={300}
+            placeholder="e.g., School drop-off at 8:00 AM, evening groceries at 6:00 PM, mild asthma medication..."
+            className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
         </div>
       </div>
 
@@ -188,7 +214,9 @@ export const DailyRoutineOptimizer: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  100% Deterministic &amp; Clinical Safety Verification
+                  {plan.source === 'gemini-live'
+                    ? 'Live Server-Side Gemini AI Synthesis'
+                    : 'Offline Clinical Safety Fallback Engaged'}
                 </p>
               </div>
             </div>

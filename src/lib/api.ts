@@ -9,19 +9,31 @@ import type { UrbanZone, VulnerabilityPersona, GenAIRoutinePlan } from '../types
 import { generateDeterministicPlan } from './clinicalPlan';
 import { logger } from './logger';
 
+export interface RoutineRequestOptions {
+  customContext?: string;
+  forceRefresh?: boolean;
+}
+
 /**
  * Fetches AI-generated daily schedule or falls back to client deterministic engine.
  */
 export async function fetchRoutineInsights(
   persona: VulnerabilityPersona,
   zone: UrbanZone,
-  language: string = 'en'
+  language: string = 'en',
+  options: RoutineRequestOptions = {}
 ): Promise<GenAIRoutinePlan> {
   try {
     const res = await fetch('/api/routine-insights', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ persona, zone, language }),
+      body: JSON.stringify({
+        persona,
+        zone,
+        language,
+        customContext: options.customContext || '',
+        forceRefresh: Boolean(options.forceRefresh),
+      }),
     });
 
     if (!res.ok) {
