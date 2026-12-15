@@ -264,8 +264,6 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
 
   try {
     const ai = new GoogleGenerativeAI(apiKey);
-    const model = ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
-
     const prompt = `You are AeroGuard AI, an expert clinical environmental pulmonologist and boundary-layer atmospheric physicist.
 Generate a personalized 5-block daily routine plan for an urban resident based on live telemetry:
 
@@ -307,8 +305,27 @@ Requirements:
 - riskScore MUST be one of: "low", "moderate", "high", "prohibited".
 - Write all text values in the language specified by "${language}" ("en"=English, "hi"=Hindi, "es"=Spanish).`;
 
-    const response = await model.generateContent(prompt);
-    const text = response.response.text().trim();
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    let lastErr: unknown = null;
+    let modelUsed = 'gemini-2.5-flash';
+    let text = '';
+
+    for (const modelName of modelsToTry) {
+      try {
+        const model = ai.getGenerativeModel({ model: modelName });
+        const response = await model.generateContent(prompt);
+        text = response.response.text().trim();
+        modelUsed = modelName;
+        if (text) break;
+      } catch (innerErr) {
+        lastErr = innerErr;
+      }
+    }
+
+    if (!text) {
+      throw lastErr || new Error('Empty response from Gemini models');
+    }
+
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
@@ -337,7 +354,7 @@ Requirements:
         source: 'gemini-live',
       };
       cache.set(cKey, { data: livePlan, time: Date.now() });
-      return sendJson(200, livePlan, { 'X-Inference-Status': 'gemini-live' });
+      return sendJson(200, livePlan, { 'X-Inference-Status': `gemini-live:${modelUsed}` });
     }
     return sendJson(200, deterministic, { 'X-Inference-Status': 'fallback:no-json-match' });
   } catch (err) {

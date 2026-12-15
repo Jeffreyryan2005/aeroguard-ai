@@ -82,10 +82,21 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
 
   try {
     const ai = new GoogleGenerativeAI(apiKey);
-    const model = ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
     const prompt = `Write an official 3-sentence emergency smog public health advisory for ${zone?.name || 'City'} where AQI is ${zone?.aqi || 380} with active ground thermal inversion. Language: ${language}. Plain text only.`;
-    const response = await model.generateContent(prompt);
-    return sendJson(200, { advisory: response.response.text().trim() });
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    for (const modelName of modelsToTry) {
+      try {
+        const model = ai.getGenerativeModel({ model: modelName });
+        const response = await model.generateContent(prompt);
+        const text = response.response.text().trim();
+        if (text) {
+          return sendJson(200, { advisory: text });
+        }
+      } catch {
+        // Cascade to next Gemini model if transient 503/rate spike occurs
+      }
+    }
+    return sendJson(200, { advisory: fallback });
   } catch {
     return sendJson(200, { advisory: fallback });
   }
