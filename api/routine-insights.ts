@@ -167,7 +167,7 @@ function normalizeSchedule(raw: unknown, fallbackSchedule: RoutineHourItem[]): R
 }
 
 export default async function handler(req: ServerlessRequest, res?: ExpressLikeResponse): Promise<Response | void> {
-  const sendJson = (status: number, data: unknown): Response | void => {
+  const sendJson = (status: number, data: unknown, extraHeaders: Record<string, string> = {}): Response | void => {
     if (res && typeof res.status === 'function') {
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -175,6 +175,9 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
       res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       res.setHeader('Content-Security-Policy', "default-src 'self'");
       res.setHeader('Access-Control-Allow-Origin', '*');
+      for (const [k, v] of Object.entries(extraHeaders)) {
+        res.setHeader(k, v);
+      }
       res.status(status).json(data);
       return;
     }
@@ -187,6 +190,7 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Content-Security-Policy': "default-src 'self'",
         'Access-Control-Allow-Origin': '*',
+        ...extraHeaders,
       },
     });
   };
@@ -255,7 +259,7 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'your_gemini_api_key_here') {
-    return sendJson(200, deterministic);
+    return sendJson(200, deterministic, { 'X-Inference-Status': 'fallback:no-api-key' });
   }
 
   try {
@@ -339,10 +343,11 @@ Requirements:
         source: 'gemini-live',
       };
       cache.set(cKey, { data: livePlan, time: Date.now() });
-      return sendJson(200, livePlan);
+      return sendJson(200, livePlan, { 'X-Inference-Status': 'gemini-live' });
     }
-    return sendJson(200, deterministic);
-  } catch {
-    return sendJson(200, deterministic);
+    return sendJson(200, deterministic, { 'X-Inference-Status': 'fallback:no-json-match' });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.replace(/[\r\n]/g, ' ').slice(0, 120) : 'unknown-error';
+    return sendJson(200, deterministic, { 'X-Inference-Status': `fallback:error:${msg}` });
   }
 }
