@@ -264,13 +264,7 @@ export default async function handler(req: ServerlessRequest, res?: ExpressLikeR
 
   try {
     const ai = new GoogleGenerativeAI(apiKey);
-    const model = ai.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.7,
-      },
-    });
+    const model = ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
     const prompt = `You are AeroGuard AI, an expert clinical environmental pulmonologist and boundary-layer atmospheric physicist.
 Generate a personalized 5-block daily routine plan for an urban resident based on live telemetry:
@@ -347,7 +341,8 @@ Requirements:
     }
     return sendJson(200, deterministic, { 'X-Inference-Status': 'fallback:no-json-match' });
   } catch (err) {
-    const msg = err instanceof Error ? err.message.replace(/[\r\n]/g, ' ').slice(0, 120) : 'unknown-error';
+    const rawMsg = err instanceof Error ? err.message : 'unknown-error';
+    const msg = rawMsg.replace(/https:\/\/[^\s]+/g, '[gemini-api]').replace(/[\r\n]/g, ' ').slice(0, 180);
     return sendJson(200, deterministic, { 'X-Inference-Status': `fallback:error:${msg}` });
   }
 }
